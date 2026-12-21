@@ -259,10 +259,10 @@ struct ClockDigit: Shape {
 }
 
 final class MusicPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
-    private let tracks = Bundle.main.urls(forResourcesWithExtension: "mp3", subdirectory: "music") ?? []
-    private var queue: [URL] = []
+    private let tracks = (Bundle.main.urls(forResourcesWithExtension: "mp3", subdirectory: "music") ?? [])
+        .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+    private var nextTrackIndex = 0
     private var player: AVAudioPlayer?
-    private var last: URL?
     private var deadline: Date?
 
     func start(until end: Date) {
@@ -280,17 +280,12 @@ final class MusicPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     private func playNext() {
         guard let deadline, Date() < deadline else { stop(); return }
         for _ in tracks.indices {
-            if queue.isEmpty {
-                queue = tracks.shuffled()
-                if queue.count > 1 && queue.last == last {
-                }
-            }
-            let url = queue.removeLast()
+            let url = tracks[nextTrackIndex]
+            nextTrackIndex = (nextTrackIndex + 1) % tracks.count
             guard let next = try? AVAudioPlayer(contentsOf: url) else { continue }
             next.delegate = self
             if next.play() {
                 player = next
-                last = url
                 return
             }
         }

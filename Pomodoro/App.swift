@@ -11,11 +11,15 @@ struct Session: Codable {
     var date = Date()
     var remaining = 1500
     var deadline: Date?
+    var wasPaused: Bool?
     var sound = true
     var duration: Int { minutes[mode] * 60 }
 
+    var paused: Bool { deadline == nil && (wasPaused ?? (remaining < duration)) }
+
     mutating func select(_ index: Int) {
         mode = index
+        wasPaused = false
         remaining = duration
         deadline = nil
     }
@@ -67,10 +71,12 @@ struct TimerView: View {
     func toggle() {
         if running {
             update()
+            state.wasPaused = running
             state.deadline = nil
             alerts.removePendingNotificationRequests(withIdentifiers:["timer"])
         } else {
             let end = Date().addingTimeInterval(Double(state.remaining))
+            state.wasPaused = false
             state.deadline = end
             Task { @MainActor in
                 guard (try? await alerts.requestAuthorization(options:[.alert,.sound])) == true,
@@ -92,13 +98,27 @@ struct TimerView: View {
             VStack(spacing: side * 0.12) {
                 FlipCard(value: state.remaining / 60, side: side)
                 FlipCard(value: state.remaining % 60, side: side)
-                Button(action: toggle) {
-                    Label(running ? "Stop" : "Start", systemImage: running ? "stop.fill" : "play.fill")
-                        .font(.headline)
-                        .frame(width: 144, height: 52)
-                        .foregroundStyle(Color(white: 0.85))
-                        .background(Color(white: 0.11), in: Capsule())
+                let width = min(144, (geo.size.width - 32) / 2)
+                HStack(spacing: 12) {
+                    Button(action: toggle) {
+                        Label(running ? "Stop" : "Start", systemImage: running ? "stop.fill" : "play.fill")
+                            .frame(width: width, height: 52)
+                            .background(Color(white: 0.11), in: Capsule())
+                    }
+                    if state.paused {
+                        Button {
+                            state.select(0)
+                            save()
+                        } label: {
+                            Label(state.mode == 0 ? "Reset" : "Skip",
+                                  systemImage: state.mode == 0 ? "arrow.counterclockwise" : "forward.end.fill")
+                                .frame(width: width, height: 52)
+                                .background(Color(white: 0.11), in: Capsule())
+                        }
+                    }
                 }
+                .font(.headline)
+                .foregroundStyle(Color(white: 0.85))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
